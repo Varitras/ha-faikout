@@ -13,7 +13,8 @@ updates:
   # Only the pinned check tools. requirements-test.txt carries a floor
   # (pytest>=8.0), not a pin, and the Home Assistant and phcc releases each lane
   # installs live in the workflow matrix: those stay a manual decision, since the
-  # lanes deliberately test the current, the minimum and the upcoming release.
+  # lanes deliberately test the current and the minimum release. The newest
+  # release runs unpinned in ha-next.yml.
   - package-ecosystem: pip
     directory: /
     schedule:

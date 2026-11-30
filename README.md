@@ -211,7 +211,7 @@ MQTT integration — no broker required.
 python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements-test.txt
-pip install pytest-homeassistant-custom-component   # for the full suite
+pip install pytest-homeassistant-custom-component   # for the full suite, Home Assistant 2026.10
 pytest -q
 ```
 
@@ -223,12 +223,17 @@ pip install -r requirements-ci.txt
 PYTHON=.venv/bin/python ./check.sh
 ```
 
-The Home Assistant tests are Linux/macOS only — HA's test machinery imports `fcntl`. They skip themselves
-elsewhere, so the pure suite still runs on Windows; use WSL2 there to run everything.
+For Home Assistant 2026.11 and newer, install Home Assistant's own test plugin instead, with the
+version of the Home Assistant it should test (`pip install pytest-homeassistant==<version>`). Never
+install both plugins in one environment.
 
-CI runs `check.sh` against the current and the minimum supported Home Assistant, and against the
-newest release, betas included, as an advisory lane that may fail, plus `hassfest` and the HACS
-validation.
+The Home Assistant tests are Linux/macOS only — HA's test machinery imports `fcntl`; use WSL2 on
+Windows. Without Home Assistant installed they skip themselves, so the pure suite still runs anywhere.
+With Home Assistant but without a working test plugin they fail rather than skip.
+
+CI runs `check.sh` against the current and the minimum supported Home Assistant, plus `hassfest` and
+the HACS validation. A separate weekly run tests the newest Home Assistant release, betas included;
+it warns about upcoming breakage but never blocks a change.
 
 ## Credits
 

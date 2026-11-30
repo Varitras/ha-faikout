@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 
 pytest.importorskip("homeassistant")
-pytest.importorskip("pytest_homeassistant_custom_component.common")
+
 paho = pytest.importorskip("paho.mqtt.client")
 
 from homeassistant.const import STATE_UNAVAILABLE  # noqa: E402
@@ -18,7 +18,6 @@ from homeassistant.exceptions import (  # noqa: E402
     ConfigEntryNotReady,
     HomeAssistantError,
 )
-from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa: E402
 
 from custom_components.faikout.const import status_topic  # noqa: E402
 from custom_components.faikout.transport import (  # noqa: E402
@@ -29,7 +28,19 @@ from custom_components.faikout.transport import (  # noqa: E402
 )
 
 from .conftest import STATUS_PAYLOAD, TEST_HOST  # noqa: E402
-from .ha_helpers import make_transport, outlast_grace, setup_integration  # noqa: E402
+from .ha_helpers import (  # noqa: E402
+    MockConfigEntry,
+    async_fire_time_changed,
+    make_transport,
+    outlast_grace,
+    setup_integration,
+)
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    """Let Home Assistant load `custom_components/faikout` in these tests."""
+
 
 CLIMATE = f"climate.{TEST_HOST}"
 
@@ -259,6 +270,27 @@ async def test_late_metadata_updates_device_entry(hass):
     assert (dr.CONNECTION_NETWORK_MAC, "00:11:22:33:44:55") in device.connections
 
 
+async def test_late_metadata_without_a_mac_updates_device_entry(hass):
+    """A module that names no MAC still gets its model and firmware recorded."""
+    from homeassistant.helpers import device_registry as dr
+
+    transport = make_transport(meta={})
+    entry = await setup_integration(hass, transport)
+    registry = dr.async_get(hass)
+    before = registry.async_get_device_by_identifier(("faikout", TEST_HOST), entry.entry_id)
+
+    transport.feed(
+        f"state/{TEST_HOST}",
+        json.dumps({"app": "Faikin", "version": "v2.0", "build-suffix": "-S21"}),
+    )
+    await hass.async_block_till_done()
+
+    device = registry.async_get_device_by_identifier(("faikout", TEST_HOST), entry.entry_id)
+    assert device.model == "Faikin S21"
+    assert device.sw_version == "v2.0"
+    assert device.connections == before.connections
+
+
 # --- discovery ---------------------------------------------------------------
 async def test_discovery_refusal_maps_to_invalid_auth(hass):
     """Wrong credentials must say so instead of "no devices found"."""
@@ -343,7 +375,7 @@ async def test_failed_reconnect_reports_disconnected(hass):
     assert seen == [False]
 
 
-# --- gaps the test-quality audit found --------------------------------------
+# --- cases the earlier tests missed -----------------------------------------
 async def test_reconnect_resubscribes(hass):
     """paho drops subscriptions on reconnect; they must be restored."""
     transport = _transport(hass)
@@ -414,7 +446,6 @@ async def test_throttle_keeps_only_the_latest_of_several_updates(hass):
     import datetime
 
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
     from custom_components.faikout.const import CONF_UPDATE_INTERVAL
 
@@ -729,7 +760,6 @@ async def test_out_of_band_flush_cancels_a_pending_timer(hass):
     import datetime
 
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
     from custom_components.faikout.const import CONF_UPDATE_INTERVAL, state_topic
 

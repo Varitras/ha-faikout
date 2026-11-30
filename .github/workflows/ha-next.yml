@@ -1,0 +1,128 @@
+name: Next Home Assistant
+
+# CI tests the Home Assistant releases the integration promises. This takes
+# the newest release on PyPI, beta included -- while a beta is out, one
+# release ahead -- so whatever it removes or newly reports as deprecated turns
+# up while there is time to change it. Weekly and by hand, and on a pull
+# request that changes the check or what it installs. Red here means that
+# release, not this branch: a warning, not a merge gate. In a public
+# repository GitHub disables a schedule after 60 days without activity;
+# re-enable it in the Actions tab.
+on:
+  schedule:
+    # A minute of its own, so the runs of several repositories do not queue together.
+    - cron: "47 4 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/ha-next.yml
+      - scripts/import_check.py
+      - tests/__init__.py
+      - tests/conftest.py
+      - tests/deprecations.py
+      - tests/ha_helpers.py
+      - pytest.ini
+      - requirements-ci.txt
+      - custom_components/faikout/manifest.json
+
+permissions:
+  contents: read
+
+jobs:
+  next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      # The newest release, betas included, and whether the test plugin is
+      # out for it: it carries the version of the Home Assistant it pins.
+      # Without it only the import check can run.
+      - name: Find the newest Home Assistant and its test harness
+        id: versions
+        shell: python
+        run: |
+          import json, os, re, urllib.request
+
+          def pypi(name):
+              with urllib.request.urlopen(
+                  f"https://pypi.org/pypi/{name}/json", timeout=30
+              ) as answer:
+                  return json.load(answer)
+
+          def order(version):
+              year, month, patch, beta = re.fullmatch(
+                  r"(\d+)\.(\d+)\.(\d+)(?:b(\d+))?", version
+              ).groups()
+              final = beta is None
+              return int(year), int(month), int(patch), final, int(beta or 0)
+
+          def available(name):
+              return {
+                  version
+                  for version, files in pypi(name)["releases"].items()
+                  if re.fullmatch(r"\d+\.\d+\.\d+(b\d+)?", version)
+                  and files
+                  and not all(file["yanked"] for file in files)
+              }
+
+          newest = max(available("homeassistant"), key=order)
+          harness = newest in available("pytest-homeassistant")
+          final = "b" not in newest
+          print(f"Home Assistant {newest}; test plugin for it: {harness}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"homeassistant={newest}\n")
+              output.write(f"harness={str(harness).lower()}\nfinal={str(final).lower()}\n")
+      - name: Install it
+        env:
+          HOMEASSISTANT: ${{ steps.versions.outputs.homeassistant }}
+          HARNESS: ${{ steps.versions.outputs.harness }}
+        # requirements-ci.txt holds the check tools without a test plugin: the
+        # gating lanes add the older plugin, which pins an older Home
+        # Assistant and must never meet the new one.
+        run: |
+          if [[ "$HARNESS" == true ]]; then
+            # Named with its version: pip does not pick a beta by itself.
+            pip install -r requirements-ci.txt "pytest-homeassistant==$HOMEASSISTANT"
+          else
+            mapfile -t requirements < <(jq -r '.requirements[]' custom_components/faikout/manifest.json)
+            pip install "homeassistant==$HOMEASSISTANT" "${requirements[@]}"
+          fi
+      # The integration runs on Home Assistant's MQTT integration, whose config
+      # flow imports hassio. Home Assistant installs their packages from their
+      # manifests at runtime; the older test plugin brought them along, the new
+      # one does not.
+      - name: Install what the MQTT integration needs
+        run: |
+          mapfile -t requirements < <(python - <<'EOF'
+          import json, pathlib
+          import homeassistant.components as components
+
+          root = pathlib.Path(components.__path__[0])
+          for name in ("mqtt", "hassio"):
+              manifest = json.loads((root / name / "manifest.json").read_text())
+              print(*manifest["requirements"], sep="\n")
+          EOF
+          )
+          pip install "${requirements[@]}"
+      - name: Import every module
+        run: python -m scripts.import_check
+      - name: Run the tests
+        if: steps.versions.outputs.harness == 'true'
+        run: python -m pytest -m ""
+      - name: Say what did not run
+        if: steps.versions.outputs.harness != 'true'
+        env:
+          HOMEASSISTANT: ${{ steps.versions.outputs.homeassistant }}
+          FINAL: ${{ steps.versions.outputs.final }}
+        # Red for a final release: a test plugin that stopped coming would
+        # otherwise leave this run green on an ever older Home Assistant.
+        run: |
+          message="No test plugin for Home Assistant $HOMEASSISTANT: only the import check ran"
+          if [[ "$FINAL" == true ]]; then
+            echo "::error::$message"
+            exit 1
+          fi
+          echo "::notice::$message"

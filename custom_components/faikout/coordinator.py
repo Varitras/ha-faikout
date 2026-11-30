@@ -11,7 +11,6 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_call_later
-from homeassistant.helpers.typing import UndefinedType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import (
@@ -312,18 +311,23 @@ class FaikoutCoordinator(DataUpdateCoordinator[dict]):
         if device is None:
             return  # entities not created yet; they will pick it up themselves
         self._registered_meta = meta
-        connections: set[tuple[str, str]] | UndefinedType = dr.UNDEFINED
-        if meta["mac"]:
-            # The full set, not an addition: merging is deprecated, so the
-            # device's own connections are carried over here instead.
-            connections = device.connections | {
-                (dr.CONNECTION_NETWORK_MAC, dr.format_mac(meta["mac"]))
-            }
+        # Without a MAC the connections are left out rather than passed as
+        # UNDEFINED: Home Assistant 2026.12 renamed that sentinel, dropped it
+        # from the device registry module and keeps the old names only as
+        # deprecated aliases.
+        if not meta["mac"]:
+            registry.async_update_device(
+                device.id, model=meta["model"], sw_version=meta["sw_version"]
+            )
+            return
         registry.async_update_device(
             device.id,
             model=meta["model"],
             sw_version=meta["sw_version"],
-            new_connections=connections,
+            # The full set, not an addition: merging is deprecated, so the
+            # device's own connections are carried over here instead.
+            new_connections=device.connections
+            | {(dr.CONNECTION_NETWORK_MAC, dr.format_mac(meta["mac"]))},
         )
 
     @callback

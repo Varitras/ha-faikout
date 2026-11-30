@@ -24,19 +24,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The current stable Home Assistant. Pinned on purpose: an unpinned
-          # pytest-homeassistant-custom-component tracks the newest release
-          # including betas, so this lane would gate releases on a prerelease.
-          # Bump when a new stable lands (0.13.371 pins 2026.10.0).
+          # Pinned (0.13.371 pins 2026.10.0). pytest-homeassistant-custom-component
+          # ended with Home Assistant 2026.10; newer releases, betas included,
+          # run in ha-next.yml on Home Assistant's own test plugin, as a warning
+          # rather than a gate.
           - label: current HA 2026.10
             python-version: "3.14"
             phcc: "==0.13.371"
-          # Newest release including betas. Advisory: it warns about upcoming
-          # breakage without letting a Home Assistant prerelease block a fix.
-          - label: upcoming HA (advisory)
-            python-version: "3.14"
-            phcc: ""
-            advisory: true
           # Guards the minimum version claimed in hacs.json and the README.
           # Each pytest-homeassistant-custom-component release pins exactly one
           # Home Assistant version, so the minimum is selected by pinning phcc:
@@ -46,7 +40,6 @@ jobs:
           - label: minimum HA 2026.10
             python-version: "3.14"
             phcc: "==0.13.371"
-    continue-on-error: ${{ matrix.advisory == true }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

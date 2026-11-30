@@ -5,15 +5,11 @@ from datetime import timedelta
 import pytest
 
 pytest.importorskip("homeassistant")
-pytest.importorskip("pytest_homeassistant_custom_component.common")
 
 from homeassistant.config_entries import ConfigEntryState  # noqa: E402
 from homeassistant.const import STATE_UNAVAILABLE  # noqa: E402
 from homeassistant.exceptions import ServiceValidationError  # noqa: E402
 from homeassistant.util import dt as dt_util  # noqa: E402
-from pytest_homeassistant_custom_component.common import (  # noqa: E402
-    async_fire_time_changed,
-)
 
 from custom_components.faikout.const import (  # noqa: E402
     CONF_UPDATE_INTERVAL,
@@ -22,7 +18,19 @@ from custom_components.faikout.const import (  # noqa: E402
 )
 
 from .conftest import META_PAYLOAD, STATUS_PAYLOAD, TEST_HOST, FakeTransport  # noqa: E402
-from .ha_helpers import make_transport, outlast_grace, setup_integration  # noqa: E402
+from .ha_helpers import (  # noqa: E402
+    MockConfigEntry,
+    async_fire_time_changed,
+    make_transport,
+    outlast_grace,
+    setup_integration,
+)
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    """Let Home Assistant load `custom_components/faikout` in these tests."""
+
 
 CLIMATE = f"climate.{TEST_HOST}"
 
@@ -602,7 +610,6 @@ async def test_update_interval_throttles_pushes(hass, freezer):
     assert hass.states.get(CLIMATE).attributes["temperature"] == 21.5
 
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
     async_fire_time_changed(hass, dt_util.utcnow() + __import__("datetime").timedelta(seconds=61))
     await hass.async_block_till_done()
@@ -764,8 +771,6 @@ async def test_setup_failure_releases_the_transport_when_cancelled(hass):
     transport.async_subscribe = _cancel
 
     from unittest.mock import patch
-
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
 
     from custom_components.faikout.const import CONF_DEVICE_ID, CONF_HOST, DOMAIN
 

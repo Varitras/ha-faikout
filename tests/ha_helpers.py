@@ -1,17 +1,33 @@
 """Helpers for the Home Assistant integration tests.
 
-Importing this module requires Home Assistant; the test modules that use it
-guard with `pytest.importorskip`.
+The test plugin's helpers come from here, from whichever plugin is
+installed. pytest-homeassistant-custom-component ended with Home Assistant
+2026.10; Home Assistant's own pytest-homeassistant follows it. While the
+gating lanes still run on the old one, the look at newer releases
+(.github/workflows/ha-next.yml) runs on the new one, and the two are never
+installed together. Without either, importing this fails: a test guarded by
+`pytest.importorskip` on the old plugin would be skipped under the new one,
+and the run green without saying anything. Drop the old one once hacs.json
+reaches 2026.11.
 """
 import json
 from datetime import timedelta
 from unittest.mock import patch
 
+try:
+    from pytest_homeassistant.common import (
+        MockConfigEntry,
+        async_fire_mqtt_message,  # noqa: F401 - for test_ha_mqtt.py
+        async_fire_time_changed,
+    )
+except ImportError:
+    from pytest_homeassistant_custom_component.common import (
+        MockConfigEntry,
+        async_fire_mqtt_message,  # noqa: F401 - for test_ha_mqtt.py
+        async_fire_time_changed,
+    )
+
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
 
 from custom_components.faikout.const import (
     CONF_DEVICE_ID,
