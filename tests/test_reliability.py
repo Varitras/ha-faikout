@@ -270,6 +270,27 @@ async def test_late_metadata_updates_device_entry(hass):
     assert (dr.CONNECTION_NETWORK_MAC, "00:11:22:33:44:55") in device.connections
 
 
+async def test_late_metadata_without_a_mac_updates_device_entry(hass):
+    """A module that names no MAC still gets its model and firmware recorded."""
+    from homeassistant.helpers import device_registry as dr
+
+    transport = make_transport(meta={})
+    entry = await setup_integration(hass, transport)
+    registry = dr.async_get(hass)
+    before = registry.async_get_device_by_identifier(("faikout", TEST_HOST), entry.entry_id)
+
+    transport.feed(
+        f"state/{TEST_HOST}",
+        json.dumps({"app": "Faikin", "version": "v2.0", "build-suffix": "-S21"}),
+    )
+    await hass.async_block_till_done()
+
+    device = registry.async_get_device_by_identifier(("faikout", TEST_HOST), entry.entry_id)
+    assert device.model == "Faikin S21"
+    assert device.sw_version == "v2.0"
+    assert device.connections == before.connections
+
+
 # --- discovery ---------------------------------------------------------------
 async def test_discovery_refusal_maps_to_invalid_auth(hass):
     """Wrong credentials must say so instead of "no devices found"."""
