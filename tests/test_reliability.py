@@ -375,7 +375,7 @@ async def test_failed_reconnect_reports_disconnected(hass):
     assert seen == [False]
 
 
-# --- gaps the test-quality audit found --------------------------------------
+# --- cases the earlier tests missed -----------------------------------------
 async def test_reconnect_resubscribes(hass):
     """paho drops subscriptions on reconnect; they must be restored."""
     transport = _transport(hass)

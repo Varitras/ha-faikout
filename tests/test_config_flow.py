@@ -711,7 +711,7 @@ async def test_own_client_pointing_at_home_assistants_broker_is_the_same_broker(
     assert result["reason"] == "already_configured"
 
 
-# --- audit 2026-10-14: recovery and options semantics -----------------------
+# --- recovery and options semantics -----------------------------------------
 def _failing_then_working_transport():
     """create_transport side effect: the broker first rejects us, then accepts."""
     from homeassistant.exceptions import ConfigEntryAuthFailed
