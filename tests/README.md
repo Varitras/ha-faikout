@@ -69,7 +69,9 @@ lost its plugin cannot pass. Either plugin works: the older
 2026.10, or Home Assistant's own `pytest-homeassistant` - never both in one
 environment.
 
-CI runs the same script, once per Home Assistant lane.
+CI runs the same script, once per Home Assistant lane. A weekly workflow
+(`ha-next.yml`) runs the suite against the newest Home Assistant on PyPI,
+betas included; it warns and never blocks.
 
 ## The pre-push hook is local
 
