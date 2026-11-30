@@ -4,10 +4,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 pytest.importorskip("homeassistant")
-pytest.importorskip("pytest_homeassistant_custom_component.common")
 
 from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
-from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa: E402
 
 from custom_components.faikout.const import (  # noqa: E402
     CONF_DEVICE_ID,
@@ -26,6 +24,12 @@ from custom_components.faikout.const import (  # noqa: E402
 )
 
 from .conftest import TEST_HOST  # noqa: E402
+from .ha_helpers import MockConfigEntry  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    """Let Home Assistant load `custom_components/faikout` in these tests."""
 
 
 @pytest.fixture(autouse=True)

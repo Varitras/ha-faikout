@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 
 pytest.importorskip("homeassistant")
-pytest.importorskip("pytest_homeassistant_custom_component.common")
+
 paho = pytest.importorskip("paho.mqtt.client")
 
 from homeassistant.const import STATE_UNAVAILABLE  # noqa: E402
@@ -18,7 +18,6 @@ from homeassistant.exceptions import (  # noqa: E402
     ConfigEntryNotReady,
     HomeAssistantError,
 )
-from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa: E402
 
 from custom_components.faikout.const import status_topic  # noqa: E402
 from custom_components.faikout.transport import (  # noqa: E402
@@ -29,7 +28,19 @@ from custom_components.faikout.transport import (  # noqa: E402
 )
 
 from .conftest import STATUS_PAYLOAD, TEST_HOST  # noqa: E402
-from .ha_helpers import make_transport, outlast_grace, setup_integration  # noqa: E402
+from .ha_helpers import (  # noqa: E402
+    MockConfigEntry,
+    async_fire_time_changed,
+    make_transport,
+    outlast_grace,
+    setup_integration,
+)
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    """Let Home Assistant load `custom_components/faikout` in these tests."""
+
 
 CLIMATE = f"climate.{TEST_HOST}"
 
@@ -414,7 +425,6 @@ async def test_throttle_keeps_only_the_latest_of_several_updates(hass):
     import datetime
 
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
     from custom_components.faikout.const import CONF_UPDATE_INTERVAL
 
@@ -729,7 +739,6 @@ async def test_out_of_band_flush_cancels_a_pending_timer(hass):
     import datetime
 
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
     from custom_components.faikout.const import CONF_UPDATE_INTERVAL, state_topic
 

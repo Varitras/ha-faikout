@@ -2,9 +2,12 @@
 
 The pure tests (test_const, test_translations, test_log_hygiene and most of
 test_supported_versions) need nothing but the import path. The Home
-Assistant tests additionally need pytest-homeassistant-custom-component; they
-are skipped wholesale when it is unavailable, so the pure suite still runs
-standalone on a machine without Home Assistant.
+Assistant tests skip themselves without Home Assistant, so the pure suite
+still runs standalone on a machine without it. With Home Assistant but no
+test plugin they fail rather than skip (tests/ha_helpers.py): a lane that
+lost its plugin must not pass. Each of them enables custom integrations in
+its own module; this file must not import tests/ha_helpers.py, since a
+nested pytest run loads it before the test plugin.
 """
 import json
 import sys
@@ -13,28 +16,6 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-pytest_plugins = []
-
-try:  # pragma: no cover - environment probe
-    # Probe a real submodule: an uninstall can leave the package directory
-    # behind (stale __pycache__), which still satisfies a top-level import.
-    import pytest_homeassistant_custom_component.common  # noqa: F401
-
-    HAS_PHCC = True
-except ImportError:  # pragma: no cover
-    HAS_PHCC = False
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(request):
-    """Let Home Assistant load `custom_components/faikout` during tests."""
-    if not HAS_PHCC:
-        yield
-        return
-    request.getfixturevalue("enable_custom_integrations")
-    yield
-
 
 @pytest.fixture(autouse=True)
 def no_deprecated_home_assistant_call(caplog):
