@@ -5,13 +5,10 @@ Home Assistant version lives in hacs.json, in the README and in the CI lane
 that actually installs it, and nothing stops those three from drifting apart.
 A claimed minimum no lane installs is a promise nobody checks.
 """
-import importlib
+import ast
 import json
-import logging
 import pathlib
 import re
-import sys
-import types
 
 import pytest
 
@@ -108,40 +105,27 @@ def test_every_tool_check_sh_runs_is_pinned_for_ci():
     assert tools <= pinned, f"not pinned in requirements-ci.txt: {sorted(tools - pinned)}"
 
 
-def test_no_entity_class_uses_a_member_home_assistant_deprecated(caplog):
-    """Home Assistant reports a deprecated entity member when the class is defined.
+GUARD_MODULES = (
+    "test_supported_versions.py",
+    "test_log_hygiene.py",
+    "test_translations.py",
+    "test_deprecations.py",
+)
 
-    That is at import, before any test runs, so the guard that fails a test on
-    a reported deprecation never sees it: the climate entity's old temperature
-    names reached users' logs that way. Defining the classes again inside the
-    test puts the report where the guard reads. Only Home Assistant 2026.11 and
-    newer report this way, so on an older lane there is nothing to find.
+
+def _tests_in(module: str) -> set[str]:
+    """The module's own test functions, async ones included.
+
+    Read from the syntax tree, not the text: a test written inside a string,
+    as the ones an inner pytest run gets, is not one of the module's.
     """
-    pytest.importorskip("homeassistant")
-    # A package of its own pointing at the integration's directory: the test
-    # harness's custom_components package can shadow the repository's here.
-    probe = "faikout_defined_again"
-    parent = types.ModuleType(probe)
-    parent.__path__ = [str(REPO / "custom_components" / "faikout")]
-    sys.modules[probe] = parent
-    try:
-        with caplog.at_level(logging.WARNING):
-            platforms = importlib.import_module(f"{probe}.const").PLATFORMS
-            for stem in ("entity", *platforms):
-                importlib.import_module(f"{probe}.{stem}")
-    finally:
-        for name in [n for n in sys.modules if n.split(".")[0] == probe]:
-            del sys.modules[name]
-
-    reported = [
-        record.getMessage()
-        for record in caplog.records
-        if "will stop working in Home Assistant" in record.getMessage()
-    ]
-    assert not reported, "\n".join(reported)
-
-
-GUARD_MODULES = ("test_supported_versions.py", "test_log_hygiene.py", "test_translations.py")
+    tree = ast.parse((REPO / "tests" / module).read_text(encoding="utf-8"))
+    return {
+        node.name
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        and node.name.startswith("test_")
+    }
 
 
 def test_every_guard_is_in_this_index():
@@ -152,10 +136,7 @@ def test_every_guard_is_in_this_index():
         for entry in re.findall(r"`(test_\w+\.py::test_\w+)`", index)
         if entry.split("::")[0] in GUARD_MODULES
     }
-    present = set()
-    for name in GUARD_MODULES:
-        source = (REPO / "tests" / name).read_text(encoding="utf-8")
-        present |= {f"{name}::{t}" for t in re.findall(r"^def (test_\w+)", source, flags=re.M)}
+    present = {f"{name}::{test}" for name in GUARD_MODULES for test in _tests_in(name)}
     assert not present - listed, f"not in tests/README.md: {sorted(present - listed)}"
     assert not listed - present, f"listed but gone: {sorted(listed - present)}"
 

@@ -9,33 +9,83 @@ lost its plugin must not pass. Each of them enables custom integrations in
 its own module; this file must not import tests/ha_helpers.py, since a
 nested pytest run loads it before the test plugin.
 """
+from __future__ import annotations
+
 import json
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from .deprecations import REPORTS, assert_listening, import_every_module  # noqa: E402
+
+if TYPE_CHECKING:
+    from collections.abc import Generator, Iterator
+
+
 @pytest.fixture(autouse=True)
-def no_deprecated_home_assistant_call(caplog):
-    """Fail on any Home Assistant deprecation this integration triggers.
+def no_deprecation_reported() -> Iterator[None]:
+    """Fail a test during which Home Assistant reported the integration.
 
     Home Assistant raises on some deprecated calls but only logs the rest for a
     custom integration, and a logged one leaves the suite green. That is how
     `merge_connections` survived a release: the running system warned about it
-    for months while every test passed. Whatever Home Assistant says will stop
-    working has to fail here instead.
+    for months while every test passed.
+
+    What arrived before the test fails it too: a deprecated constant reports
+    while the tests are collected, and the first test of a run -- or of each
+    xdist worker -- is where that can still fail something. Autouse here,
+    above the test modules, so pytest sets it up before their fixtures and
+    hass: it outlasts Home Assistant and also sees what it reports while
+    stopping. Only while every other autouse fixture lives in the test
+    modules; in the same file pytest orders autouse fixtures by name.
     """
+    REPORTS.check("before this test, outside any test")
     yield
-    reported = [
-        record.getMessage()
-        for record in caplog.get_records("call")
-        if "will stop working in Home Assistant" in record.getMessage()
-    ]
-    assert not reported, "Home Assistant reported a deprecated call:\n" + "\n".join(
-        reported
+    REPORTS.check("during this test")
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call() -> Generator[None, object, object]:
+    """Fail a test that stopped the deprecation check hearing reports.
+
+    Checked right after the test body, while its fixtures still hold:
+    caplog puts the levels back at its own teardown.
+    """
+    result = yield
+    assert_listening()
+    return result
+
+
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    """Fail the run on what no test was there to see.
+
+    Reports after the last test's own check, such as from a session
+    fixture torn down with it, and deprecated constants in modules the
+    selected tests never imported, or that do not import at all. A run that
+    already failed is only told: its exit status says more about what went
+    wrong, and nothing is imported over a collection error. Under xdist,
+    only the controller's own imports count here.
+    """
+    would_pass = session.exitstatus in (
+        pytest.ExitCode.OK,
+        pytest.ExitCode.NO_TESTS_COLLECTED,
     )
+    problems = []
+    if would_pass:
+        try:
+            import_every_module()
+        # Any import failure fails the run, whatever its type.
+        except Exception as error:
+            problems.append(f"importing the integration failed: {error!r}")
+    problems += [record.getMessage() for record in REPORTS.take()]
+    for problem in problems:
+        sys.stderr.write(f"Home Assistant reported after the last test: {problem}\n")
+    if problems and would_pass:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 # --- Fake transport ---------------------------------------------------------
