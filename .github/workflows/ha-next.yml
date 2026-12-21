@@ -92,7 +92,8 @@ jobs:
         run: |
           if [[ "$HARNESS" == true ]]; then
             # Named with its version: pip does not pick a beta by itself.
-            pip install -r requirements-ci.txt "pytest-homeassistant==$HOMEASSISTANT"
+            # [bluetooth] pins the Bluetooth stack the plugin patches at startup.
+            pip install -r requirements-ci.txt "pytest-homeassistant[bluetooth]==$HOMEASSISTANT"
           else
             mapfile -t requirements < <(jq -r '.requirements[]' custom_components/faikout/manifest.json)
             pip install "homeassistant==$HOMEASSISTANT" "${requirements[@]}"
