@@ -51,7 +51,10 @@ jobs:
           # pytest-homeassistant-custom-component pulls in a matching
           # homeassistant, paho-mqtt and the `hass` fixture the integration
           # tests need.
-          pip install "pytest-homeassistant-custom-component${{ matrix.phcc }}"
+          # habluetooth is bounded here because the plugin patches one of its
+          # functions at startup without pinning it; 10.0 dropped that
+          # function, and every test errored in setup.
+          pip install "pytest-homeassistant-custom-component${{ matrix.phcc }}" "habluetooth<10"
           pip install -r requirements-ci.txt
       - name: Show versions under test
         run: pip show homeassistant pytest-homeassistant-custom-component | grep -E "^(Name|Version)"
