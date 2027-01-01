@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from homeassistant.components.climate import (
-    ATTR_HVAC_MODE,
     ClimateEntity,
     ClimateEntityFeature,
     HVACAction,
@@ -150,11 +149,12 @@ class FaikoutClimate(FaikoutEntity, ClimateEntity):
     async def async_turn_off(self) -> None:
         await self.coordinator.async_send_control(power=False)
 
-    async def async_set_temperature(self, **kwargs) -> None:
+    async def async_set_temperature(
+        self, *, hvac_mode: HVACMode | None = None, **kwargs
+    ) -> None:
         # One command for both: the service may carry a mode, and Home Assistant
         # validates it only on set_hvac_mode, not here.
         command: dict[str, object] = {}
-        hvac_mode = kwargs.get(ATTR_HVAC_MODE)
         if hvac_mode is not None:
             self._valid_mode_or_raise("hvac", hvac_mode, self.hvac_modes)
             command |= const.build_hvac_mode_command(hvac_mode)
