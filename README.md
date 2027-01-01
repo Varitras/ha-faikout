@@ -211,7 +211,8 @@ MQTT integration — no broker required.
 python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements-test.txt
-pip install pytest-homeassistant-custom-component   # for the full suite, Home Assistant 2026.10
+# for the full suite, on Home Assistant 2026.10:
+pip install pytest-homeassistant-custom-component "habluetooth<10"
 pytest -q
 ```
 
@@ -224,8 +225,9 @@ PYTHON=.venv/bin/python ./check.sh
 ```
 
 For Home Assistant 2026.11 and newer, install Home Assistant's own test plugin instead, with the
-version of the Home Assistant it should test (`pip install pytest-homeassistant==<version>`). Never
-install both plugins in one environment.
+version of the Home Assistant it should test (`pip install "pytest-homeassistant[bluetooth]==<version>"`),
+and the packages Home Assistant's MQTT integration needs; `.github/workflows/ha-next.yml` shows how to
+find them. Never install both plugins in one environment.
 
 The Home Assistant tests are Linux/macOS only — HA's test machinery imports `fcntl`; use WSL2 on
 Windows. Without Home Assistant installed they skip themselves, so the pure suite still runs anywhere.
